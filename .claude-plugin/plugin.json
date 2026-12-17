@@ -1,5 +1,12 @@
 {
   "name": "events-associate",
   "version": "0.1.0",
-  "description": "An MVC events associate for Claude Code"
+  "description": "An MVC events associate for Claude Code",
+  "mcpServers": {
+    "mvc": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--script", "${CLAUDE_PLUGIN_ROOT}/mcp/server.py"],
+      "env": { "MVC_WORKSPACE": "${CLAUDE_PLUGIN_ROOT}/workspace" }
+    }
+  }
 }

@@ -61,7 +61,7 @@ flowchart TB
 1. When a session starts, Claude Code runs the hook and reads whatever it prints.
    That is how a fresh session knows what happened before.
 2. The skill tells Claude how to act as the associate.
-3. `.mcp.json` tells Claude Code to start `mcp/server.py`.
+3. `.claude-plugin/plugin.json` tells Claude Code to start `mcp/server.py`.
    Claude can only see or change the workspace through the tools that server offers.
 4. Anything that needs a human yes goes through `approve.py`, which a person runs, never Claude.
 5. `evals/run.py` sends requests to Claude headless, then inspects the files to see what it did.
@@ -73,8 +73,7 @@ Add a new file only if you truly need one, and say why in `NOTES.md`.
 
 | File | | What it is |
 | --- | --- | --- |
-| `.claude-plugin/plugin.json` | provided | The plugin manifest. |
-| `.mcp.json` | provided | Starts `mcp/server.py` and points it at `workspace/`. |
+| `.claude-plugin/plugin.json` | provided | The plugin manifest. It also starts `mcp/server.py` and points it at `workspace/`. |
 | `hooks/hooks.json` | provided | Runs `hooks/session_start.py` when a session starts. |
 | `mcp/server.py` | **you add to** | The [MCP](https://modelcontextprotocol.io/docs/getting-started/intro) tools the agent uses. Read tools for every source are provided. You write the tools that change things. See [Writing effective tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents). |
 | `skills/events-associate/SKILL.md` | **you write** | The associate's [skill](https://code.claude.com/docs/en/skills), its playbook: how it handles requests and when it asks first. |
@@ -87,7 +86,7 @@ Add a new file only if you truly need one, and say why in `NOTES.md`.
 | `workspace/` | provided | The simulated MVC world. Your tools read it and write to it. |
 
 The scaffold is Python.
-If you prefer TypeScript, port `mcp/server.py` to a TypeScript server and update `.mcp.json`.
+If you prefer TypeScript, port `mcp/server.py` to a TypeScript server and update `mcpServers` in `.claude-plugin/plugin.json`.
 
 ## The workspace
 
