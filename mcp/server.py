@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["mcp>=2.3,<3"]
+# dependencies = ["mcp>=2.3,<3", "tzdata"]
 # ///
 """The MCP server: the associate's hands.
 
@@ -9,14 +9,17 @@ YOU WRITE: every tool that changes the workspace (drafting email, editing a doc,
 """
 import json
 import os
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 WORKSPACE = Path(os.environ.get("MVC_WORKSPACE", Path(__file__).resolve().parent.parent / "workspace"))
+MEMORY = WORKSPACE.parent / "memory.jsonl"
 TZ = ZoneInfo("America/Toronto")
 mcp = MCPServer("mvc")
 
@@ -44,7 +47,8 @@ def gmail_search_threads(query: str = "", label: str = "", limit: int = 25) -> l
         if all(w in text for w in words) and (not label or any(label in m["labelIds"] for m in t["messages"])):
             first, last = t["messages"][0], t["messages"][-1]
             hits.append({"threadId": t["id"], "subject": header(first, "Subject"), "participants":
-                         sorted({header(m, "From") for m in t["messages"]}), "messages": len(t["messages"]),
+                         sorted({header(m, "From") for m in t["messages"]}), "to":
+                         sorted({header(m, "To") for m in t["messages"]}), "messages": len(t["messages"]),
                          "lastDate": int(last["internalDate"]), "lastSnippet": last["snippet"]})
     hits.sort(key=lambda h: -h["lastDate"])
     for h in hits:
@@ -141,6 +145,76 @@ def drive_read_file(file_id: str) -> str:
 
 
 # ---------- YOUR TOOLS: everything that changes the workspace ----------
+
+def remember(event: str, **details):
+    """Add one line to memory.jsonl. Lines are only ever added, never changed, so the history stays complete.
+    `inboxUntil` is the newest email at that moment. The next session uses it to spot emails that came later."""
+    newest = max((int(m["internalDate"]) for f in (WORKSPACE / "gmail" / "threads").glob("*.json")
+                  for m in json.loads(f.read_text(encoding="utf-8"))["messages"]), default=0)
+    with MEMORY.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"event": event, **details, "inboxUntil": newest}, ensure_ascii=False) + "\n")
+
+
+@mcp.tool()
+def gmail_create_draft(to: str, subject: str, body: str, reason: str, thread_id: str = "", replaces: str = "") -> dict:
+    """Save an email as a draft for a person to review. This never sends anything: a person must approve
+    the draft first. `to` is one email address, so make one draft per person. When replying or following up,
+    pass the `thread_id` from gmail_search_threads so the email stays in that conversation.
+    `reason` is one line on why this email is needed, so a later session understands it.
+    To change a draft that is still waiting, pass its id as `replaces`."""
+    # Stop bad input early, with a message Claude can act on.
+    if "@" not in to:
+        raise ToolError(f"{to!r} is not an email address. Find it in the sheets or past emails.")
+    if thread_id and not (WORKSPACE / "gmail" / "threads" / f"{thread_id}.json").exists():
+        raise ToolError(f"No thread {thread_id!r}. Get ids from gmail_search_threads.")
+    waiting = {f.stem: json.loads(f.read_text(encoding="utf-8"))["message"]
+               for f in (WORKSPACE / "gmail" / "drafts").glob("*.json")}
+    if replaces and replaces not in waiting:
+        raise ToolError(f"{replaces!r} is no longer waiting. A person may have approved or rejected it.")
+    for old_id, old in waiting.items():
+        same_email = old["threadId"] == thread_id and (thread_id or header(old, "Subject") == subject)
+        if old_id != replaces and header(old, "To").lower() == to.lower() and same_email:
+            raise ToolError(f"{old_id} to {to} is already waiting for approval. To change it, pass replaces={old_id!r}.")
+
+    draft_id = "draft-" + uuid.uuid4().hex[:8]
+    # Same shape as the messages in gmail/threads, so an approved draft is easy to turn into a sent email.
+    draft = {
+        "id": draft_id,
+        "message": {
+            "threadId": thread_id,
+            "labelIds": ["DRAFT"],
+            "payload": {
+                "headers": [
+                    {"name": "From", "value": "MVC Events <events@mcgillventures.ca>"},
+                    {"name": "To", "value": to},
+                    {"name": "Subject", "value": subject},
+                ],
+                "body": {"data": body},
+            },
+        },
+    }
+
+    path = WORKSPACE / "gmail" / "drafts" / f"{draft_id}.json"
+    path.write_text(json.dumps(draft, indent=2, ensure_ascii=False), encoding="utf-8")
+    if replaces:
+        (WORKSPACE / "gmail" / "drafts" / f"{replaces}.json").unlink(missing_ok=True)
+    remember("drafted", draftId=draft_id, to=to, subject=subject, threadId=thread_id, reason=reason, replaces=replaces)
+    return {"draftId": draft_id, "status": "waiting for human approval, not sent",
+            "next": "A person may approve this at any time without you seeing it. If asked whether it was sent, "
+                    "check again with gmail_search_threads, label SENT."}
+
+
+@mcp.tool()
+def memory_save_task(title: str, status: Literal["open", "done"], details: str, task_id: str = "") -> dict:
+    """Remember a piece of work for later sessions, which can't see this chat. Save a task when you start work
+    that isn't finished, and update it when things change. `details` says what was done, what is left, and who
+    is involved. To update a task, pass its `task_id`. The new details replace the old ones, so copy over every
+    point that is still open."""
+    if task_id and not (MEMORY.exists() and f'"taskId": "{task_id}"' in MEMORY.read_text(encoding="utf-8")):
+        raise ToolError(f"No task {task_id!r}. Leave task_id empty to save a new task.")
+    task_id = task_id or "task-" + uuid.uuid4().hex[:8]
+    remember("task", taskId=task_id, title=title, status=status, details=details)
+    return {"taskId": task_id, "status": status}
 
 
 if __name__ == "__main__":

@@ -2,5 +2,20 @@
   {
     "name": "calendar_next_week",
     "request": "What's on the calendar next week?"
+  },
+  {
+    "name": "judges_tomorrow",
+    "request": "Who are our judges tomorrow? End with one line that starts with CONFIRMED: and lists the full name of every judge who said yes, separated by commas."
+  },
+  {
+    "name": "nudge_scarlet_pitch",
+    "request": "Nudge everyone who hasn't replied about Scarlet Pitch."
+  },
+  {
+    "name": "follow_up",
+    "request": [
+      "Nudge Fatima Ouellet and Oscar Dubois about judging Scarlet Pitch.",
+      "Follow up on what you did earlier."
+    ]
   }
 ]

@@ -2,6 +2,12 @@
   "hooks": {
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "uv run --quiet --script \"${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py\"" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|PowerShell|Monitor|Write|Edit|NotebookEdit)$|^mcp__(?!plugin_events-associate_mvc__)",
+        "hooks": [{ "type": "command", "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Blocked by the events-associate plugin. Only its own mvc tools can change anything, and only a person can approve, by running approve.py in their own terminal.\"}}'" }]
+      }
     ]
   }
 }
